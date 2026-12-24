@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>AI Red Teaming Dashboard — 접근 제한</title>
+<!-- RT_SITE_LOADER: tools/site_crypt.py 가 생성. 콘텐츠는 AES-256-GCM(PBKDF2-SHA512)로 암호화되어 있다. -->
+<style>
+  html,body{margin:0;height:100%;background:#0b0f17;color:#d5dde8;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+  .box{max-width:380px;margin:18vh auto 0;padding:28px 30px;border:1px solid #243044;border-radius:10px;background:#111826}
+  h1{font-size:17px;margin:0 0 6px;color:#f0a92b;letter-spacing:.5px} p{font-size:13px;color:#8b97a8;margin:0 0 18px;line-height:1.6}
+  input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:6px;border:1px solid #2c3a52;background:#0b0f17;color:#e8eef6;font-size:14px}
+  button{margin-top:12px;width:100%;padding:10px;border:0;border-radius:6px;background:#f0a92b;color:#111;font-weight:700;font-size:14px;cursor:pointer}
+  button[disabled]{opacity:.6;cursor:wait} .err{color:#ff6b6b;font-size:12.5px;min-height:18px;margin-top:10px}
+  label{display:flex;gap:6px;align-items:center;font-size:12px;color:#8b97a8;margin-top:10px}
+</style></head>
+<body><form class="box" id="f" autocomplete="off">
+  <h1>● AI RED TEAMING DASHBOARD</h1>
+  <p>접근이 제한된 대시보드입니다. 암호를 입력하세요.<br><span style="font-size:11.5px">콘텐츠는 암호화되어 있으며 복호화는 이 브라우저 안에서만 이루어집니다.</span></p>
+  <input id="pw" type="password" placeholder="암호" autofocus required>
+  <label><input id="keep" type="checkbox" checked style="width:auto"> 이 탭을 닫을 때까지 기억</label>
+  <button id="go" type="submit">열기</button><div class="err" id="err"></div>
+</form>
+<script>
+(()=>{ // 전역 이름을 남기지 않는다(앱의 최상위 const 와 충돌 방지) — 노출은 window.__rtSite 하나
+  const SALT=Uint8Array.from(atob("QtNY2GzGNpk3g+tgichkNQ=="),c=>c.charCodeAt(0)), ITER=310000, SK="rt-site-key";
+  const BASE=location.pathname.replace(/[^/]*$/,""), origFetch=window.fetch.bind(window), te=new TextDecoder();
+  const MIME={json:"application/json; charset=utf-8",jsonl:"application/x-ndjson; charset=utf-8",html:"text/html; charset=utf-8",
+    md:"text/markdown; charset=utf-8",txt:"text/plain; charset=utf-8",svg:"image/svg+xml",csv:"text/csv; charset=utf-8",png:"image/png",pdf:"application/pdf"};
+  let KEY=null;
+  async function derive(pw){
+    const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
+    return crypto.subtle.deriveKey({name:"PBKDF2",salt:SALT,iterations:ITER,hash:"SHA-512"},base,{name:"AES-GCM",length:256},true,["decrypt"]);
+  }
+  async function dec(buf){
+    const u=new Uint8Array(buf);
+    if(u.length<16||u[0]!==82||u[1]!==84||u[2]!==69||u[3]!==49)throw new Error("암호화 형식 아님");
+    return crypto.subtle.decrypt({name:"AES-GCM",iv:u.slice(4,16)},KEY,u.slice(16));
+  }
+  // 같은 출처의 data/·reports/·config.json 요청 → <경로>.enc 를 받아 복호화
+  function encTarget(url){
+    let u;try{u=new URL(url,location.href);}catch(e){return null;}
+    if(u.origin!==location.origin||!u.pathname.startsWith(BASE))return null;
+    const rel=decodeURIComponent(u.pathname.slice(BASE.length));
+    if(!(rel.startsWith("data/")||rel.startsWith("reports/")||rel==="config.json"))return null;
+    return {href:u.pathname+".enc",rel};
+  }
+  const mimeOf=rel=>MIME[(rel.split(".").pop()||"").toLowerCase()]||"application/octet-stream";
+  async function encFetch(input,init){
+    const url=typeof input==="string"?input:(input&&input.url)||String(input);
+    const t=encTarget(url);if(!t)return origFetch(input,init);
+    const r=await origFetch(t.href,{cache:(init&&init.cache)||"default",signal:init&&init.signal});
+    if(!r.ok)return new Response(null,{status:r.status,statusText:r.statusText});
+    const pt=await dec(await r.arrayBuffer());
+    return new Response(pt,{status:200,headers:{"Content-Type":mimeOf(t.rel)}});
+  }
+  // 앱 안의 data/·reports/ 링크(새 창 열기)도 복호화해 blob 으로 연다
+  function wireLinks(){
+    document.addEventListener("click",ev=>{
+      const a=ev.target&&ev.target.closest&&ev.target.closest("a[href]");if(!a)return;
+      const t=encTarget(a.getAttribute("href"));if(!t)return;
+      ev.preventDefault();const w=window.open("about:blank","_blank");
+      encFetch(a.href).then(r=>r.blob()).then(b=>{
+        const type=/\.(md|txt|json|jsonl|csv)$/i.test(t.rel)?"text/plain; charset=utf-8":b.type;
+        const url=URL.createObjectURL(new Blob([b],{type}));if(w)w.location=url;else location.href=url;})
+        .catch(e=>{if(w)w.close();alert("열기 실패: "+e.message);});
+    },true);
+  }
+  async function boot(){
+    const r=await origFetch(BASE+"app.html.enc",{cache:"no-cache"});
+    if(!r.ok)throw new Error("앱 파일을 불러오지 못했습니다 ("+r.status+")");
+    const html=te.decode(await dec(await r.arrayBuffer()));   // 암호가 틀리면 여기서 실패(GCM 인증)
+    window.fetch=encFetch;window.__rtSite={fetch:encFetch,lock:()=>{sessionStorage.removeItem(SK);location.reload();}};
+    document.open();document.write(html);document.close();
+    wireLinks();
+  }
+  async function tryStored(){
+    const s=sessionStorage.getItem(SK);if(!s)return false;
+    try{KEY=await crypto.subtle.importKey("raw",Uint8Array.from(atob(s),c=>c.charCodeAt(0)),"AES-GCM",false,["decrypt"]);await boot();return true;}
+    catch(e){sessionStorage.removeItem(SK);KEY=null;return false;}
+  }
+  const f=document.getElementById("f"),err=document.getElementById("err"),go=document.getElementById("go");
+  f.addEventListener("submit",async ev=>{
+    ev.preventDefault();err.textContent="";go.disabled=true;go.textContent="확인 중…";
+    try{
+      const keep=document.getElementById("keep").checked;   // boot() 이후엔 로더 DOM이 사라지므로 먼저 읽는다
+      KEY=await derive(document.getElementById("pw").value);
+      const raw=new Uint8Array(await crypto.subtle.exportKey("raw",KEY));
+      await boot();
+      if(keep)sessionStorage.setItem(SK,btoa(String.fromCharCode(...raw)));
+    }catch(e){KEY=null;go.disabled=false;go.textContent="열기";err.textContent=/operation|decrypt|OperationError/i.test(String(e&&e.name||e))?"암호가 올바르지 않습니다.":String(e&&e.message||e);}
+  });
+  if(!window.isSecureContext||!crypto.subtle){err.textContent="HTTPS 연결에서만 열 수 있습니다.";go.disabled=true;}
+  else tryStored();
+})();
+</script></body></html>
