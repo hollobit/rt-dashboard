@@ -20,7 +20,7 @@
 </form>
 <script>
 (()=>{ // 전역 이름을 남기지 않는다(앱의 최상위 const 와 충돌 방지) — 노출은 window.__rtSite 하나
-  const SALT=Uint8Array.from(atob("xV9GcGF9tGATenLtDYec7A=="),c=>c.charCodeAt(0)), ITER=310000, SK="rt-site-key";
+  const SALT=Uint8Array.from(atob("TLgNlk7sLsBPVr35Rirm7A=="),c=>c.charCodeAt(0)), ITER=310000, SK="rt-site-key";
   const BASE=location.pathname.replace(/[^/]*$/,""), origFetch=window.fetch.bind(window), te=new TextDecoder();
   const MIME={json:"application/json; charset=utf-8",jsonl:"application/x-ndjson; charset=utf-8",html:"text/html; charset=utf-8",
     md:"text/markdown; charset=utf-8",txt:"text/plain; charset=utf-8",svg:"image/svg+xml",csv:"text/csv; charset=utf-8",png:"image/png",pdf:"application/pdf"};
